@@ -1,75 +1,77 @@
-# React + TypeScript + Vite
+# Abortable GitHub Autocomplete Challenge
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Autocomplete search challenge built with React, TypeScript, TanStack Query, and Axios.
 
-Currently, two official plugins are available:
+## Premise
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- Autocomplete search: fetch/filter listings by prefix.
+- Keyboard navigation support for results.
+- Handle loading and empty states.
+- Prevent race conditions when multiple requests are in flight.
+- Cancel outdated requests so only the latest input wins.
 
-## React Compiler
+## Project Goal
 
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
+Build a responsive user search experience against the GitHub Search API where fast typing does not produce stale UI results.
 
-Note: This will impact Vite dev & build performances.
+## Current Implementation
 
-## Expanding the ESLint configuration
+- Debounced input (`300ms`) to reduce request spam.
+- User search endpoint: `GET /search/users`.
+- Loading state in the dropdown.
+- Empty state when no users are returned.
+- Request cancellation using `AbortSignal` passed by TanStack Query into Axios.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+Implementation references:
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+- `src/App.tsx`
+- `src/services/users/get-users.ts`
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+## How outdated requests are canceled
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+`useQuery` provides a `signal` for each request lifecycle.  
+The query function forwards this signal to Axios:
+
+```ts
+queryFn: ({ signal }) =>
+  api.get<ListUsers>(`/search/users?per_page=5&page=1&q=${search}`, {
+    signal,
+  });
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+When input changes and a new query supersedes the previous one, React Query aborts the old request through that signal. This prevents older responses from overwriting fresher results.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Manual test for abort behavior
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+1. Start the app: `npm run dev`.
+2. Open browser DevTools -> `Network`.
+3. Enable `Preserve log` and set throttling to `Slow 3G`.
+4. Type quickly in sequence (for example: `a`, `ab`, `abc`) with short pauses over `300ms`.
+5. Confirm earlier `/search/users` requests become `canceled` and only the latest one completes.
+
+Optional debug snippet for `src/services/users/get-users.ts`:
+
+```ts
+queryFn: ({ signal }) => {
+  signal.addEventListener("abort", () => {
+    console.log("Request aborted:", search);
+  });
+
+  return api.get<ListUsers>(`/search/users?per_page=5&page=1&q=${search}`, {
+    signal,
+  });
+};
 ```
+
+## Run locally
+
+```bash
+npm install
+npm run dev
+```
+
+## Challenge discussion prompts
+
+- How should keyboard navigation work (`ArrowUp`, `ArrowDown`, `Enter`, `Escape`)?
+- Should results be cached per prefix and for how long?
+- How should API errors be shown in the dropdown?
