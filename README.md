@@ -1,36 +1,35 @@
-# Abortable GitHub Autocomplete Challenge
+# Debounced Autocomplete
 
-Autocomplete search challenge built with React, TypeScript, TanStack Query, and Axios.
+A React autocomplete component that searches GitHub users, debouncing user input and canceling stale in-flight requests so only the latest keystroke's response ever reaches the UI.
 
-## Premise
+## Tech Stack
 
-- Autocomplete search: fetch/filter listings by prefix.
-- Keyboard navigation support for results.
-- Handle loading and empty states.
-- Prevent race conditions when multiple requests are in flight.
-- Cancel outdated requests so only the latest input wins.
+- React 19 + TypeScript
+- Vite
+- TanStack Query (React Query)
+- Axios
+- Tailwind CSS 4
+- ESLint
 
-## Project Goal
+## Features
 
-Build a responsive user search experience against the GitHub Search API where fast typing does not produce stale UI results.
+- Debounced input (300ms) to reduce request spam against the GitHub Search API (`GET /search/users`).
+- Loading and empty states in the results dropdown.
+- Request cancellation via `AbortSignal`, forwarded from TanStack Query's `queryFn` into Axios, so outdated requests are aborted when a newer one supersedes it.
 
-## Current Implementation
+## Getting Started
 
-- Debounced input (`300ms`) to reduce request spam.
-- User search endpoint: `GET /search/users`.
-- Loading state in the dropdown.
-- Empty state when no users are returned.
-- Request cancellation using `AbortSignal` passed by TanStack Query into Axios.
+```bash
+npm install
+npm run dev      # start Vite dev server
+npm run build     # type-check and build for production
+npm run lint      # run ESLint
+npm run preview   # preview the production build
+```
 
-Implementation references:
+## Notes
 
-- `src/App.tsx`
-- `src/services/users/get-users.ts`
-
-## How outdated requests are canceled
-
-`useQuery` provides a `signal` for each request lifecycle.  
-The query function forwards this signal to Axios:
+Race-condition handling relies on TanStack Query's per-request `signal`, forwarded to Axios in `src/services/users/get-users.ts`:
 
 ```ts
 queryFn: ({ signal }) =>
@@ -39,39 +38,6 @@ queryFn: ({ signal }) =>
   });
 ```
 
-When input changes and a new query supersedes the previous one, React Query aborts the old request through that signal. This prevents older responses from overwriting fresher results.
+When the input changes and a new query supersedes the previous one, React Query aborts the old request through this signal, so an older, slower response can never overwrite a fresher one.
 
-## Manual test for abort behavior
-
-1. Start the app: `npm run dev`.
-2. Open browser DevTools -> `Network`.
-3. Enable `Preserve log` and set throttling to `Slow 3G`.
-4. Type quickly in sequence (for example: `a`, `ab`, `abc`) with short pauses over `300ms`.
-5. Confirm earlier `/search/users` requests become `canceled` and only the latest one completes.
-
-Optional debug snippet for `src/services/users/get-users.ts`:
-
-```ts
-queryFn: ({ signal }) => {
-  signal.addEventListener("abort", () => {
-    console.log("Request aborted:", search);
-  });
-
-  return api.get<ListUsers>(`/search/users?per_page=5&page=1&q=${search}`, {
-    signal,
-  });
-};
-```
-
-## Run locally
-
-```bash
-npm install
-npm run dev
-```
-
-## Challenge discussion prompts
-
-- How should keyboard navigation work (`ArrowUp`, `ArrowDown`, `Enter`, `Escape`)?
-- Should results be cached per prefix and for how long?
-- How should API errors be shown in the dropdown?
+To verify manually: open DevTools → Network, enable "Preserve log", throttle to Slow 3G, and type quickly (e.g. `a`, `ab`, `abc`). Earlier `/search/users` requests should show as `canceled`.
